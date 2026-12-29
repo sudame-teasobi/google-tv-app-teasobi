@@ -6,11 +6,12 @@
   "osvVulnerabilityAlerts": true,
   "packageRules": [
     {
-      "description": "メジャー以外は 1 つの PR にまとめ、CI が通ったら自動でマージする。出たばかりの版は避ける。ブランチ名は日本語から作れないので groupSlug を書く",
+      "description": "メジャー以外は 1 つの PR にまとめ、CI が通ったら自動でマージする。出たばかりの版は避ける。versionCode をコミット数から決めるので、squash ではなく merge commit にする。ブランチ名は日本語から作れないので groupSlug を書く",
       "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
       "groupName": "メジャー以外の更新",
       "groupSlug": "non-major",
       "automerge": true,
+      "automergeStrategy": "merge-commit",
       "minimumReleaseAge": "3 days"
     }
   ]
