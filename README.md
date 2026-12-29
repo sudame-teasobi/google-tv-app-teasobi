@@ -13,7 +13,7 @@ Nebula Capsule 3(Google TV)で動かして遊ぶためのデモアプリです�
 ```sh
 mise trust
 mise install      # JDK
-mise run setup    # Android SDK(ライセンスに同意したものとして進みます)
+mise run setup    # Android SDK(android-sdk-license に同意したものとして進みます)
 ```
 
 以降は、実機に adb でつないだ状態で次を実行します。
@@ -23,6 +23,7 @@ git pull
 mise run deploy
 ```
 
+- テストは `mise run test`、Lint は `mise run lint` です。
 - ビルドだけなら `mise run build` です。APK は `app/build/outputs/apk/debug/app-debug.apk` にできます。
 - 複数の機器がつながっているときは、`ANDROID_SERIAL=<IP>:<ポート> mise run deploy` のように入れ先を指定します。
 

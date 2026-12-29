@@ -25,7 +25,8 @@ if [ ! -x "$sdkmanager" ]; then
   mv "$tmp/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
 fi
 
+# 入れるパッケージに必要なライセンスにだけ同意する(--licenses だと全部に同意してしまう)。
 # yes は sdkmanager が先に終わると SIGPIPE で落ちるので、pipefail の対象から外す
-(yes || true) | "$sdkmanager" --licenses >/dev/null
-"$sdkmanager" --install "platform-tools" "platforms;android-37.2" "build-tools;36.0.0" >/dev/null
+(yes || true) | "$sdkmanager" --install \
+  "platform-tools" "platforms;android-37.2" "build-tools;36.0.0" >/dev/null
 echo "Android SDK の準備ができました: $ANDROID_HOME"

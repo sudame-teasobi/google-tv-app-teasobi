@@ -14,6 +14,14 @@ run = "scripts/setup-android-sdk.sh"
 description = "デバッグ APK をビルドする"
 run = "./gradlew assembleDebug"
 
+[tasks.test]
+description = "ユニットテストを実行する"
+run = "./gradlew testDebugUnitTest"
+
+[tasks.lint]
+description = "Android Lint を実行する"
+run = "./gradlew lintDebug"
+
 [tasks.deploy]
 description = "ビルドして、adb で接続中の Google TV に入れて起動する"
 run = [
