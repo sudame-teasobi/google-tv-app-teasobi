@@ -1,0 +1,22 @@
+# Mac でのビルド環境。JDK も Android SDK も、このディレクトリの中でだけ有効になる。
+[tools]
+java = "temurin-21"
+
+[env]
+ANDROID_HOME = "{{config_root}}/.android-sdk"
+_.path = ["{{config_root}}/.android-sdk/platform-tools"]
+
+[tasks.setup]
+description = "Android SDK をプロジェクト内の .android-sdk に用意する"
+run = "scripts/setup-android-sdk.sh"
+
+[tasks.build]
+description = "デバッグ APK をビルドする"
+run = "./gradlew assembleDebug"
+
+[tasks.deploy]
+description = "ビルドして、adb で接続中の Google TV に入れて起動する"
+run = [
+  "./gradlew installDebug",
+  "adb shell am start -n io.github.sudameteasobi.tvdemo/.MainActivity",
+]
