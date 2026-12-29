@@ -12,12 +12,18 @@ import org.junit.Test
 
 class PhotoServerTest {
     private var shown: ByteArray? = null
+    private var shownName = ""
     private var time = 0L
     private val screen = object : Screen {
-        override fun show(image: ByteArray): Boolean {
+        override fun show(image: ByteArray, name: String): Boolean {
             if (image.decodeToString() == "broken") return false
             shown = image
+            shownName = name
             return true
+        }
+
+        override fun rename(name: String) {
+            shownName = name
         }
 
         override fun clear() {
@@ -63,6 +69,24 @@ class PhotoServerTest {
         assertEquals("""{"mine":true,"people":2}""", request("GET", "/api/status").second)
     }
 
+    @Test fun `送った人の名前を出し、あとから変えられる`() {
+        request("POST", "/api/photo", body = "a", name = "%E3%81%BF%E3%81%8D")
+        assertEquals("みき", shownName)
+        request("GET", "/api/status", client = BOB, name = "Bob")
+        assertEquals("みき", shownName)
+        request("GET", "/api/status", name = "Miki")
+        assertEquals("Miki", shownName)
+    }
+
+    @Test fun `名前は 1 行に直して長さを抑え、壊れていれば空にする`() {
+        request("POST", "/api/photo", body = "a", name = "%20a%0A%09b%20")
+        assertEquals("a b", shownName)
+        request("POST", "/api/photo", body = "a", name = "%F0%9F%98%80".repeat(30))
+        assertEquals("😀".repeat(PhotoServer.MAX_NAME), shownName)
+        request("POST", "/api/photo", body = "a", name = "%zz")
+        assertEquals("", shownName)
+    }
+
     @Test fun `写真を取り出す口はない`() {
         request("POST", "/api/photo", body = "a")
         assertEquals(405, request("GET", "/api/photo").first)
@@ -81,12 +105,14 @@ class PhotoServerTest {
         key: String? = KEY,
         client: String? = ALICE,
         body: String? = null,
+        name: String? = null,
     ): Pair<Int, String> {
         val url = URI("http://127.0.0.1:${server.listeningPort}$path").toURL()
         val connection = url.openConnection(Proxy.NO_PROXY) as HttpURLConnection
         connection.requestMethod = method
         key?.let { connection.setRequestProperty("X-Key", it) }
         client?.let { connection.setRequestProperty("X-Client", it) }
+        name?.let { connection.setRequestProperty("X-Name", it) }
         if (body != null) {
             connection.doOutput = true
             connection.outputStream.use { it.write(body.toByteArray()) }

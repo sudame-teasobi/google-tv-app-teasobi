@@ -5,9 +5,8 @@
     <string name="step_scan">1. 同じ Wi-Fi のスマホで QR コードを読む</string>
     <string name="step_pick">2. 見せたい写真を選んで、一覧に並べる</string>
     <string name="step_tap">3. タップした 1 枚だけが、ここに映る</string>
-    <string name="remote_help">写真が映っているとき  決定: QR コードを出す / 戻る: 写真を消す</string>
+    <string name="remote_help">映っている写真は、リモコンの戻るボタンで消せます</string>
     <string name="people">つながっているスマホ: %1$d 台</string>
-    <string name="join">スマホで読むと写真を送れます</string>
     <string name="qr_description">スマホで開くための QR コード</string>
     <string name="photo_description">スマホから送られた写真</string>
     <string name="no_network">Wi-Fi につながっていません。\nTV を Wi-Fi につなぐと QR コードが出ます。</string>

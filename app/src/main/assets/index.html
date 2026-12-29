@@ -11,6 +11,9 @@
     padding: 20px 16px calc(150px + env(safe-area-inset-bottom)); -webkit-text-size-adjust: 100%; }
   h1 { font-size: 20px; margin: 0; }
   .sub { color: var(--sub); font-size: 14px; margin: 4px 0 20px; }
+  .name-field { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font-size: 14px; }
+  .name-field input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 8px;
+    border: 1px solid #6b7389; background: var(--panel); color: var(--text); font: 16px system-ui, sans-serif; }
   #empty { border: 1px solid #3a4051; border-radius: 12px; padding: 36px 20px; text-align: center; color: var(--sub); }
   #empty strong { display: block; color: var(--text); font-size: 18px; margin-bottom: 6px; }
   #grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -39,6 +42,7 @@
 <body>
 <h1>タップした写真が TV に映ります</h1>
 <p class="sub">選んだ写真はこのスマホの中に並ぶだけです。タップするまで TV には送られません。</p>
+<label class="name-field">TV に出す名前<input id="name" maxlength="20" autocomplete="nickname" enterkeyhint="done" placeholder="例: みき"></label>
 <div id="empty"><strong>見せたい写真をまとめて選んでおけます</strong>あとから追加もできます</div>
 <div id="grid"></div>
 <footer>
@@ -56,6 +60,18 @@ const $ = id => document.getElementById(id);
 const key = new URLSearchParams(location.search).get('key') || '';
 // http のページでは crypto.randomUUID が使えないので、getRandomValues で作る。
 const client = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+
+// 名前は入力し終えたとき(change)に確定する。変換途中の文字を TV に出さないため。
+let name = '';
+try { name = localStorage.getItem('name') || ''; } catch { /* 保存できないブラウザでは毎回入力してもらう */ }
+$('name').value = name;
+$('name').addEventListener('change', () => {
+  name = $('name').value.trim();
+  try { localStorage.setItem('name', name); } catch { /* 同上 */ }
+});
+$('name').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.isComposing) $('name').blur();
+});
 
 let live = null;     // TV に映っている、このスマホの写真のボタン
 let sending = null;  // 送っている途中のボタン
@@ -79,7 +95,8 @@ async function api(method, path, body) {
   const timer = setTimeout(() => abort.abort(), body ? 60000 : 5000);
   try {
     const response = await fetch(path, {
-      method, body, signal: abort.signal, headers: { 'X-Key': key, 'X-Client': client },
+      method, body, signal: abort.signal, 
+      headers: { 'X-Key': key, 'X-Client': client, 'X-Name': encodeURIComponent(name) },
     });
     if (!response.ok) throw Object.assign(new Error('HTTP ' + response.status), { status: response.status });
     return await response.json();

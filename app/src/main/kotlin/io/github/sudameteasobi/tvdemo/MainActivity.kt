@@ -11,25 +11,23 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -74,7 +72,11 @@ class MainActivity : ComponentActivity() {
 private fun App(model: PhotoViewModel) {
     BackHandler(enabled = model.photo != null) { model.clearPhoto() }
     Crossfade(model.photo, animationSpec = tween(400), label = "photo") { photo ->
-        if (photo == null) WaitingScreen(model) else PhotoScreen(photo, model.url)
+        if (photo == null) WaitingScreen(model) else PhotoScreen(photo)
+    }
+    // 写真の切り替え中に重なって薄くならないように、Crossfade の外に置く。
+    if (model.photo != null) {
+        Box(Modifier.fillMaxSize()) { PhotoOverlay(model.senderName, model.url) }
     }
 }
 
@@ -134,41 +136,39 @@ private fun WaitingScreen(model: PhotoViewModel) {
 }
 
 @Composable
-private fun PhotoScreen(photo: Bitmap, url: String?) {
-    var showQr by remember { mutableStateOf(false) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+private fun PhotoScreen(photo: Bitmap) {
+    Image(
+        photo.asImageBitmap(),
+        contentDescription = stringResource(R.string.photo_description),
+        modifier = Modifier.fillMaxSize().background(Color.Black),
+        contentScale = ContentScale.Fit,
+    )
+}
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .focusRequester(focus)
-            .clickable(interactionSource = null, indication = null) { showQr = !showQr },
-    ) {
-        Image(
-            photo.asImageBitmap(),
-            contentDescription = stringResource(R.string.photo_description),
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Fit,
+/** 写真の隅に常に出す、送った人の名前(左下)と QR コード(右下)。 */
+@Composable
+private fun BoxScope.PhotoOverlay(name: String, url: String?) {
+    if (name.isNotEmpty()) {
+        Text(
+            name,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(OVERLAY_MARGIN)
+                .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            color = Color.White,
+            maxLines = 1,
+            style = MaterialTheme.typography.titleMedium,
         )
-        if (showQr && url != null) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(36.dp)
-                    .background(Color.White)
-                    .padding(bottom = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                QrCode(url, stringResource(R.string.qr_description), Modifier.size(180.dp))
-                Text(
-                    stringResource(R.string.join),
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                    color = Color.Black,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-        }
+    }
+    if (url != null) {
+        QrCode(
+            url,
+            stringResource(R.string.qr_description),
+            Modifier.align(Alignment.BottomEnd).padding(OVERLAY_MARGIN).size(104.dp),
+        )
     }
 }
+
+// 4:3 の写真なら、QR コードが左右の黒い余白(120dp)に収まって写真に重ならない。
+private val OVERLAY_MARGIN = 8.dp

@@ -2,18 +2,27 @@ package io.github.sudameteasobi.tvdemo
 
 import fi.iki.elonen.NanoHTTPD
 import java.io.DataInputStream
+import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 
 /** 写真を映す側。HTTP のスレッドから呼ばれる。 */
 interface Screen {
     /** 映せたら true。画像として読めなければ false を返し、映っているものは変えない。 */
-    fun show(image: ByteArray): Boolean
+    fun show(image: ByteArray, name: String): Boolean
+
+    /** 映っている写真はそのままで、送った人の名前だけを変える。 */
+    fun rename(name: String)
 
     fun clear()
 }
 
 /**
  * スマホに Web ページを配り、送られた写真を [screen] に映す小さな Web サーバー。
+ *
+ * `/api/` への要求には次のヘッダーを付ける。
+ * - `X-Key`: 合言葉
+ * - `X-Client`: スマホごとに決めた英小文字と数字の ID(8〜40 文字)
+ * - `X-Name`: TV に出す名前(省略可)。UTF-8 をパーセントエンコードしたもの
  *
  * 写真を返す口は持たない。[key] は QR コードに入れる合言葉で、知らない相手の要求はすべて断る。
  */
@@ -53,6 +62,9 @@ class PhotoServer(
         }
     }
 
+    /** 応答は小さいので圧縮しない。NanoHTTPD の gzip は Deflater を閉じ忘れ、スマホの定期確認のたびに漏れる。 */
+    override fun useGzipWhenAccepted(r: Response) = false
+
     override fun serve(session: IHTTPSession): Response {
         val path = session.uri
         if (path == "/" && session.method == Method.GET) {
@@ -67,10 +79,13 @@ class PhotoServer(
         val client = session.headers["x-client"]
         if (client == null || !CLIENT_ID.matches(client)) return error(Response.Status.BAD_REQUEST)
         if (lastSeen.size < MAX_CLIENTS || lastSeen.containsKey(client)) lastSeen[client] = now()
+        val name = displayName(session.headers["x-name"])
+        // 映したあとで名前を変えても、次の要求が来たときに TV の表示へ反映する。
+        synchronized(lock) { if (owner == client) screen.rename(name) }
 
         return when {
             path == "/api/status" && session.method == Method.GET -> status(client)
-            path == "/api/photo" && session.method == Method.POST -> receive(session, client)
+            path == "/api/photo" && session.method == Method.POST -> receive(session, client, name)
             path == "/api/photo" && session.method == Method.DELETE -> {
                 // 消せるのは自分が送った写真だけ。ほかの人の写真に替わっていたら何もしない。
                 synchronized(lock) { if (owner == client) clear() }
@@ -80,7 +95,7 @@ class PhotoServer(
         }
     }
 
-    private fun receive(session: IHTTPSession, client: String): Response {
+    private fun receive(session: IHTTPSession, client: String, name: String): Response {
         val length = session.headers["content-length"]?.toIntOrNull()
         if (length == null || length <= 0) return error(Response.Status.BAD_REQUEST)
         if (length > MAX_BYTES) return error(Response.Status.PAYLOAD_TOO_LARGE)
@@ -89,7 +104,7 @@ class PhotoServer(
         // 展開はメモリを使うので 1 枚ずつ行う。
         val shown = synchronized(lock) {
             if (closed) return error(Response.Status.SERVICE_UNAVAILABLE)
-            screen.show(image).also { if (it) owner = client }
+            screen.show(image, name).also { if (it) owner = client }
         }
         return if (shown) status(client) else error(Response.Status.UNSUPPORTED_MEDIA_TYPE)
     }
@@ -97,6 +112,17 @@ class PhotoServer(
     private fun status(client: String): Response {
         val mine = synchronized(lock) { owner == client }
         return respond(Response.Status.OK, "application/json", """{"mine":$mine,"people":${people()}}""")
+    }
+
+    private fun displayName(header: String?): String {
+        val name = try {
+            URLDecoder.decode(header.orEmpty(), "UTF-8")
+        } catch (_: IllegalArgumentException) {
+            return ""
+        }
+        val oneLine = name.replace(Regex("[\\p{Cntrl}\\s]+"), " ").trim()
+        val end = oneLine.offsetByCodePoints(0, minOf(MAX_NAME, oneLine.codePointCount(0, oneLine.length)))
+        return oneLine.substring(0, end)
     }
 
     private fun respond(status: Response.Status, type: String, body: String) =
@@ -113,6 +139,7 @@ class PhotoServer(
     companion object {
         const val MAX_BYTES = 20 * 1024 * 1024
         const val PRESENCE_MS = 10_000L
+        const val MAX_NAME = 20
         private const val MAX_CLIENTS = 100
         private val CLIENT_ID = Regex("[a-z0-9]{8,40}")
         private const val EXPIRED_PAGE =

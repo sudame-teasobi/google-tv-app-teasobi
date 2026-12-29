@@ -20,6 +20,10 @@ import java.security.SecureRandom
 class PhotoViewModel(app: Application) : AndroidViewModel(app), Screen {
     var photo by mutableStateOf<Bitmap?>(null)
         private set
+
+    /** 映っている写真を送った人の名前。設定していなければ空。 */
+    var senderName by mutableStateOf("")
+        private set
     var serverFailed by mutableStateOf(false)
         private set
     private var address by mutableStateOf<String?>(null)
@@ -83,7 +87,7 @@ class PhotoViewModel(app: Application) : AndroidViewModel(app), Screen {
         server?.clear()
     }
 
-    override fun show(image: ByteArray): Boolean {
+    override fun show(image: ByteArray, name: String): Boolean {
         val decoded = try {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(image))) { decoder, info, _ ->
                 val (width, height) = info.size.run { width to height }
@@ -98,11 +102,17 @@ class PhotoViewModel(app: Application) : AndroidViewModel(app), Screen {
             return false
         }
         photo = decoded
+        senderName = name
         return true
+    }
+
+    override fun rename(name: String) {
+        senderName = name
     }
 
     override fun clear() {
         photo = null
+        senderName = ""
     }
 
     override fun onCleared() = stop()
