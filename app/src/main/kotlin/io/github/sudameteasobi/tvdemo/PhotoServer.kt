@@ -144,7 +144,7 @@ class PhotoServer(
         private val CLIENT_ID = Regex("[a-z0-9]{8,40}")
         private const val EXPIRED_PAGE =
             "<!doctype html><html lang=\"ja\"><meta charset=\"utf-8\">" +
-                "<meta name=\"viewport\" content=\"width=device-width\"><title>TV てあそび</title>" +
+                "<meta name=\"viewport\" content=\"width=device-width\"><title>ほらこれ</title>" +
                 "<p style=\"font:18px sans-serif;margin:3em 1.5em\">TV に出ている QR コードを読み直してください。</p>"
     }
 }

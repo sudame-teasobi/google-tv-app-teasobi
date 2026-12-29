@@ -1,6 +1,6 @@
 # google-tv-app-teasobi
 
-Nebula Capsule 3(Google TV)で動かして遊ぶためのデモアプリです。Kotlin と Compose for TV で書いています。
+「ほらこれ」は、スマホの写真を TV に映す、Nebula Capsule 3(Google TV)向けのデモアプリです。Kotlin と Compose for TV で書いています。
 
 ## できること
 
