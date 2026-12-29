@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">TV てすさび</string>
+    <string name="app_name">TV てあそび</string>
     <string name="counter">決定ボタンを押した回数: %1$d</string>
     <string name="press">押してみる</string>
     <string name="reset">リセット</string>
