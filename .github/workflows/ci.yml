@@ -1,0 +1,75 @@
+name: CI
+
+# main へのマージには下の check と lint-workflows の両方の成功が必須。
+# paths などで絞り込むと、対象外の PR でチェックが始まらず、マージできなくなるので注意。
+on:
+  pull_request:
+  push:
+    branches: [main] # PR から使えるキャッシュは main で作られたものだけなので、main でも動かす
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# ジョブの name が必須チェックの名前になる。変えるときは GitHub 側の rules も変える
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # ランナーに最初から入っている SDK を指していて、mise.toml の ANDROID_HOME と食い違うとビルドが止まる
+      ANDROID_SDK_ROOT: ${{ github.workspace }}/.android-sdk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # versionCode をコミット数から決めるので、全履歴が要る
+          persist-credentials: false
+
+      # JDK と ANDROID_HOME は Mac と同じく mise.toml で決まる
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .android-sdk
+          key: android-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/setup-android-sdk.sh') }}
+
+      - name: Android SDK を用意
+        run: mise run setup
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+
+      # モジュール名を付けないので、モジュールが増えても全部が対象になる
+      - name: テスト・Lint・ビルド
+        run: ./gradlew --continue testDebugUnitTest lintDebug assembleDebug
+
+      - name: 失敗時のレポートを保存
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: reports
+          path: "*/build/reports/"
+          if-no-files-found: ignore
+          retention-days: 7
+
+  lint-workflows:
+    name: lint-workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          install_args: arbitre # JDK は要らない
+
+      # mise run だと JDK まで入れてしまうので、直接呼ぶ
+      - name: ワークフローを検査(arbitre、旧 jactionlint)
+        run: arbitre --strict-exit --format github
