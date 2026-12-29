@@ -1,6 +1,7 @@
 # Mac でのビルド環境。JDK も Android SDK も、このディレクトリの中でだけ有効になる。
 [tools]
 java = "temurin-21"
+arbitre = "3.2.0" # GitHub Actions の Lint。旧名 jactionlint
 
 [env]
 ANDROID_HOME = "{{config_root}}/.android-sdk"
@@ -21,6 +22,10 @@ run = "./gradlew testDebugUnitTest"
 [tasks.lint]
 description = "Android Lint を実行する"
 run = "./gradlew lintDebug"
+
+[tasks.lint-workflows]
+description = "GitHub Actions のワークフローを検査する"
+run = "arbitre --strict-exit"
 
 [tasks.deploy]
 description = "ビルドして、adb で接続中の Google TV に入れて起動する"
