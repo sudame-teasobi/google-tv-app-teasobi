@@ -1,6 +1,6 @@
 name: CI
 
-# main へのマージには下の check ジョブの成功が必須。
+# main へのマージには下の check と lint-workflows の両方の成功が必須。
 # paths などで絞り込むと、対象外の PR でチェックが始まらず、マージできなくなるので注意。
 on:
   pull_request:
@@ -14,9 +14,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# ジョブの name が必須チェックの名前になる。変えるときは GitHub 側の rules も変える
 jobs:
   check:
-    # この名前が必須チェックの名前になる。変えるときは GitHub 側の rules も変える
     name: check
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -56,3 +56,20 @@ jobs:
           path: "*/build/reports/"
           if-no-files-found: ignore
           retention-days: 7
+
+  lint-workflows:
+    name: lint-workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          install_args: arbitre # JDK は要らない
+
+      # mise run だと JDK まで入れてしまうので、直接呼ぶ
+      - name: ワークフローを検査(arbitre、旧 jactionlint)
+        run: arbitre --strict-exit --format github
