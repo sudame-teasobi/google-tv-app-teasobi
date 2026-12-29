@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TV てあそび</title>
+<style>
+  :root { color-scheme: dark; --bg: #14161c; --panel: #232733; --text: #f4f2ec; --sub: #aeb4c2; --accent: #ffc857; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif;
+    padding: 20px 16px calc(150px + env(safe-area-inset-bottom)); -webkit-text-size-adjust: 100%; }
+  h1 { font-size: 20px; margin: 0; }
+  .sub { color: var(--sub); font-size: 14px; margin: 4px 0 20px; }
+  #empty { border: 1px solid #3a4051; border-radius: 12px; padding: 36px 20px; text-align: center; color: var(--sub); }
+  #empty strong { display: block; color: var(--text); font-size: 18px; margin-bottom: 6px; }
+  #grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  #grid button { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 8px; overflow: hidden;
+    background: var(--panel); color: var(--sub); font: 12px/1.4 system-ui, sans-serif; touch-action: manipulation; }
+  #grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #grid .name { display: block; padding: 8px; overflow-wrap: anywhere; }
+  #grid .badge { display: none; position: absolute; inset: auto 0 0 0; padding: 3px; font-weight: 700; font-size: 12px; }
+  #grid .sending .badge { display: block; background: #000c; color: #fff; }
+  #grid .live { outline: 4px solid var(--accent); outline-offset: -4px; }
+  #grid .live .badge { display: block; background: var(--accent); color: #221a00; }
+  button:focus-visible, input:focus-visible + label { outline: 3px solid #fff; outline-offset: 2px; }
+  footer { position: fixed; inset: auto 0 0 0; background: var(--bg); border-top: 1px solid #3a4051;
+    padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); }
+  #message { min-height: 26px; font-size: 14px; color: var(--sub); }
+  #message.error { color: #ffb3a7; }
+  .actions { display: flex; gap: 10px; margin-top: 6px; }
+  .actions label, #clear { flex: 1; min-height: 52px; display: flex; align-items: center; justify-content: center;
+    border-radius: 10px; font: 700 16px system-ui, sans-serif; touch-action: manipulation; }
+  .actions label { background: var(--accent); color: #221a00; }
+  #clear { background: transparent; color: var(--text); border: 1px solid #6b7389; }
+  #files { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>タップした写真が TV に映ります</h1>
+<p class="sub">選んだ写真はこのスマホの中に並ぶだけです。タップするまで TV には送られません。</p>
+<div id="empty"><strong>見せたい写真をまとめて選んでおけます</strong>あとから追加もできます</div>
+<div id="grid"></div>
+<footer>
+  <div id="message" role="status">TV につないでいます</div>
+  <div class="actions">
+    <button id="clear" type="button" hidden>TV から消す</button>
+    <input id="files" type="file" accept="image/*" multiple>
+    <label for="files">写真を選ぶ</label>
+  </div>
+</footer>
+<script>
+'use strict';
+const MAX_WIDTH = 1920, MAX_HEIGHT = 1080, THUMB = 360, MAX_BYTES = 20 * 1024 * 1024;
+const $ = id => document.getElementById(id);
+const key = new URLSearchParams(location.search).get('key') || '';
+// http のページでは crypto.randomUUID が使えないので、getRandomValues で作る。
+const client = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+
+let live = null;     // TV に映っている、このスマホの写真のボタン
+let sending = null;  // 送っている途中のボタン
+let queued = null;   // 送信中にタップされた、次に送るもの(最後の 1 枚だけ)
+let notice = null;   // 失敗のお知らせ。次の操作まで出しておく
+
+function say(text, error = false) {
+  if ($('message').textContent !== text) $('message').textContent = text;
+  $('message').classList.toggle('error', error);
+}
+
+function mark(button) {
+  if (live) live.classList.remove('live');
+  live = button;
+  if (live) { live.classList.add('live'); live.querySelector('.badge').textContent = 'TV に表示中'; }
+  $('clear').hidden = !live;
+}
+
+async function api(method, path, body) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), body ? 60000 : 5000);
+  try {
+    const response = await fetch(path, {
+      method, body, signal: abort.signal, headers: { 'X-Key': key, 'X-Client': client },
+    });
+    if (!response.ok) throw Object.assign(new Error('HTTP ' + response.status), { status: response.status });
+    return await response.json();
+  } finally { clearTimeout(timer); }
+}
+
+function explain(error) {
+  if (error.status === 403) return 'TV に出ている QR コードを読み直してください';
+  if (error.status === 413) return 'この写真は大きすぎて送れませんでした';
+  if (error.status === 415) return 'この写真の形式は TV に映せませんでした';
+  return 'TV につながりません。同じ Wi-Fi にいるか、TV のアプリが開いているか確かめてください';
+}
+
+function applyStatus(status) {
+  if (!status.mine) mark(null);
+  if (notice) say(notice, true);
+  else say(status.people > 1 ? `TV に接続中(スマホ ${status.people} 台)` : 'TV に接続中');
+}
+
+let version = 0;  // 送信や消去をまたいだ古い応答で、表示を巻き戻さないため
+async function poll() {
+  const started = version;
+  try {
+    const status = await api('GET', '/api/status');
+    if (started === version && !sending) applyStatus(status);
+  } catch (error) {
+    if (started === version && !sending) say(explain(error), true);
+  }
+  setTimeout(poll, 2000);
+}
+
+/** 読み込んだ写真を、maxW × maxH に収まる JPEG にする。位置情報などの付加情報もここで落ちる。 */
+async function resize(file, maxW, maxH, quality) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(maxW / image.naturalWidth, maxH / image.naturalHeight, 1);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    context.fillStyle = '#000';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', quality));
+    canvas.width = canvas.height = 0;  // iOS は canvas のメモリをなかなか手放さない
+    if (!blob) throw new Error('toBlob failed');
+    return blob;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function send(item) {
+  notice = null;
+  if (sending) { queued = item; return; }
+  version++;
+  sending = item.button;
+  item.button.classList.add('sending');
+  item.button.querySelector('.badge').textContent = '送信中';
+  say('TV に送っています');
+  let status = null;
+  try {
+    // このブラウザで開けない形式(HEIC など)は、そのまま送って TV 側で開く。
+    const body = await resize(item.file, MAX_WIDTH, MAX_HEIGHT, 0.9).catch(() => item.file);
+    if (body.size > MAX_BYTES) throw Object.assign(new Error('too large'), { status: 413 });
+    status = await api('POST', '/api/photo', body);
+  } catch (error) {
+    notice = explain(error);
+  }
+  version++;
+  item.button.classList.remove('sending');
+  sending = null;
+  if (status) { mark(status.mine ? item.button : null); applyStatus(status); } else say(notice, true);
+  const next = queued;
+  queued = null;
+  if (next) send(next);
+}
+
+$('clear').addEventListener('click', async () => {
+  notice = null;
+  queued = null;
+  version++;
+  try {
+    const status = await api('DELETE', '/api/photo');
+    version++;
+    applyStatus(status);
+  } catch (error) {
+    notice = '消せませんでした。' + explain(error);
+    say(notice, true);
+  }
+});
+
+$('files').addEventListener('change', async event => {
+  const files = [...event.target.files];
+  event.target.value = '';
+  if (files.length) $('empty').hidden = true;
+  const items = files.map(file => {
+    const button = document.createElement('button');
+    const name = document.createElement('span');
+    const badge = document.createElement('span');
+    button.type = 'button';
+    button.setAttribute('aria-label', `${file.name} を TV に映す`);
+    name.className = 'name';
+    name.textContent = file.name;
+    badge.className = 'badge';
+    button.append(name, badge);
+    const item = { file, button };
+    button.addEventListener('click', () => send(item));
+    return item;
+  });
+  $('grid').prepend(...items.map(item => item.button));
+  if (files.length) document.querySelector('label[for=files]').textContent = '写真を追加';
+  // 元の写真を何十枚も同時に開くとスマホのメモリが足りなくなるので、縮小版を 1 枚ずつ作る。
+  for (const { file, button } of items) {
+    try {
+      const image = new Image();
+      image.alt = '';
+      image.src = URL.createObjectURL(await resize(file, THUMB, THUMB, 0.8));
+      button.querySelector('.name').replaceWith(image);
+    } catch { /* 開けない形式はファイル名のまま並べる */ }
+  }
+});
+
+poll();
+</script>
+</body>
+</html>

@@ -27,4 +27,8 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.tv.material)
+    implementation(libs.nanohttpd)
+    implementation(libs.zxing.core)
+
+    testImplementation(libs.junit)
 }

@@ -1,0 +1,104 @@
+package io.github.sudameteasobi.tvdemo
+
+import java.net.HttpURLConnection
+import java.net.Proxy
+import java.net.URI
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+class PhotoServerTest {
+    private var shown: ByteArray? = null
+    private var time = 0L
+    private val screen = object : Screen {
+        override fun show(image: ByteArray): Boolean {
+            if (image.decodeToString() == "broken") return false
+            shown = image
+            return true
+        }
+
+        override fun clear() {
+            shown = null
+        }
+    }
+    private val server = PhotoServer(0, KEY, "<p>page</p>", screen) { time }
+
+    @Before fun start() = server.start()
+
+    @After fun stop() = server.stop()
+
+    @Test fun `合言葉が合うときだけページを返す`() {
+        assertEquals(200 to "<p>page</p>", request("GET", "/?key=$KEY", key = null, client = null))
+        assertEquals(403, request("GET", "/?key=wrong", key = null, client = null).first)
+        assertEquals(403, request("GET", "/", key = null, client = null).first)
+    }
+
+    @Test fun `合言葉が違うと写真を送れない`() {
+        assertEquals(403, request("POST", "/api/photo", key = "wrong", body = "a").first)
+        assertNull(shown)
+    }
+
+    @Test fun `最後に送られた写真を映す`() {
+        assertEquals(200 to """{"mine":true,"people":1}""", request("POST", "/api/photo", body = "a"))
+        assertEquals(200 to """{"mine":true,"people":2}""", request("POST", "/api/photo", client = BOB, body = "b"))
+        assertArrayEquals("b".toByteArray(), shown)
+        assertEquals("""{"mine":false,"people":2}""", request("GET", "/api/status").second)
+    }
+
+    @Test fun `消せるのは自分の写真だけ`() {
+        request("POST", "/api/photo", body = "a")
+        request("DELETE", "/api/photo", client = BOB)
+        assertArrayEquals("a".toByteArray(), shown)
+        assertEquals("""{"mine":false,"people":2}""", request("DELETE", "/api/photo").second)
+        assertNull(shown)
+    }
+
+    @Test fun `読めない画像では映っている写真を変えない`() {
+        request("POST", "/api/photo", body = "a")
+        assertEquals(415, request("POST", "/api/photo", client = BOB, body = "broken").first)
+        assertArrayEquals("a".toByteArray(), shown)
+        assertEquals("""{"mine":true,"people":2}""", request("GET", "/api/status").second)
+    }
+
+    @Test fun `写真を取り出す口はない`() {
+        request("POST", "/api/photo", body = "a")
+        assertEquals(405, request("GET", "/api/photo").first)
+    }
+
+    @Test fun `しばらく来ないスマホは数えない`() {
+        request("GET", "/api/status")
+        assertEquals(1, server.people())
+        time += PhotoServer.PRESENCE_MS + 1
+        assertEquals(0, server.people())
+    }
+
+    private fun request(
+        method: String,
+        path: String,
+        key: String? = KEY,
+        client: String? = ALICE,
+        body: String? = null,
+    ): Pair<Int, String> {
+        val url = URI("http://127.0.0.1:${server.listeningPort}$path").toURL()
+        val connection = url.openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        connection.requestMethod = method
+        key?.let { connection.setRequestProperty("X-Key", it) }
+        client?.let { connection.setRequestProperty("X-Client", it) }
+        if (body != null) {
+            connection.doOutput = true
+            connection.outputStream.use { it.write(body.toByteArray()) }
+        }
+        val code = connection.responseCode
+        val stream = if (code < 400) connection.inputStream else connection.errorStream
+        return code to stream.use { it.readBytes().decodeToString() }
+    }
+
+    private companion object {
+        const val KEY = "testkey"
+        const val ALICE = "alice000"
+        const val BOB = "bob00000"
+    }
+}
