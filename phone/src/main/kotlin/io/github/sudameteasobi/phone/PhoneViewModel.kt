@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -29,6 +30,9 @@ sealed interface Connection {
 
 class PhoneViewModel(app: Application) : AndroidViewModel(app) {
     private val saved = app.getSharedPreferences("phone", Context.MODE_PRIVATE)
+
+    /** 写真の ID ごとの、EXIF から読んだ撮影日時。 */
+    private val takenTimes = app.getSharedPreferences("taken", Context.MODE_PRIVATE)
     private val client = TvClient(
         saved.getString("client", null)
             ?: UUID.randomUUID().toString().replace("-", "").also { saved.edit { putString("client", it) } },
@@ -72,9 +76,31 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
         saved.edit { putString("name", name) }
     }
 
+    /** 一覧を先に出し、撮影日時の分からない写真があれば、調べてから並べ直す。 */
     suspend fun loadGallery() {
-        gallery = withContext(Dispatchers.IO) { Gallery(loadPhotos(getApplication<Application>().contentResolver)) }
+        val resolver = getApplication<Application>().contentResolver
+        val undated = withContext(Dispatchers.IO) {
+            val loaded = loadPhotos(resolver, knownTaken())
+            val next = Gallery(loaded.photos)
+            withContext(Dispatchers.Main) { gallery = next }
+            loaded.undated
+        }
+        if (undated.isEmpty()) return
+        gallery = withContext(Dispatchers.IO) {
+            // 1 枚ずつファイルを開くので時間がかかる。途中でやめても続きから始められるように、少しずつ保存する。
+            for (ids in undated.chunked(100)) {
+                val found = ids.mapNotNull { id ->
+                    ensureActive()
+                    readTaken(resolver, id)?.let { id to it }
+                }
+                takenTimes.edit { for ((id, time) in found) putLong(id.toString(), time) }
+            }
+            Gallery(loadPhotos(resolver, knownTaken()).photos)
+        }
     }
+
+    private fun knownTaken(): Map<Long, Long> =
+        takenTimes.all.entries.associate { (id, time) -> id.toLong() to time as Long }
 
     fun pair(link: String) {
         val pairing = Pairing.parse(link)

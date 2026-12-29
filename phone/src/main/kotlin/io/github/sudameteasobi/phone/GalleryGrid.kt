@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -56,7 +57,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.io.IOException
+import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,7 +73,7 @@ fun GalleryGrid(model: PhoneViewModel, gallery: Gallery) {
     val latestGallery by rememberUpdatedState(gallery)
 
     // 撮ったばかりの写真は一番上に増える。一番上を見ていたなら、そのまま一番上に付いていく。
-    LaunchedEffect(gallery) { if (model.lastSeen == null) state.scrollToItem(0) }
+    LaunchedEffect(gallery) { if (model.lastSeen == null && !state.isScrollInProgress) state.scrollToItem(0) }
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress to state.firstVisibleItemIndex }.collect { (scrolling, index) ->
             if (!scrolling) model.lastSeen = if (index == 0) null else latestGallery.timeAt(index)
@@ -78,10 +82,8 @@ fun GalleryGrid(model: PhoneViewModel, gallery: Gallery) {
 
     val month by remember(gallery) {
         derivedStateOf {
-            when (val entry = gallery.entries[state.firstVisibleItemIndex.coerceAtMost(gallery.entries.lastIndex)]) {
-                is Entry.Month -> entry.month
-                is Entry.Picture -> entry.month
-            }
+            val index = state.firstVisibleItemIndex.coerceAtMost(gallery.entries.lastIndex)
+            YearMonth.from(gallery.entries[index].date)
         }
     }
 
@@ -102,17 +104,12 @@ fun GalleryGrid(model: PhoneViewModel, gallery: Gallery) {
         ) {
             items(
                 gallery.entries,
-                key = { if (it is Entry.Picture) it.photo.id else (it as Entry.Month).month.toString() },
-                span = { GridItemSpan(if (it is Entry.Month) maxLineSpan else 1) },
-                contentType = { it is Entry.Month },
+                key = { if (it is Entry.Picture) it.photo.id else it.date.toString() },
+                span = { GridItemSpan(if (it is Entry.Day) maxLineSpan else 1) },
+                contentType = { it is Entry.Day },
             ) { entry ->
                 when (entry) {
-                    is Entry.Month -> Text(
-                        label(entry.month),
-                        Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
+                    is Entry.Day -> DayHeader(entry.date)
                     is Entry.Picture -> PhotoCell(model, entry)
                 }
             }
@@ -128,6 +125,21 @@ fun GalleryGrid(model: PhoneViewModel, gallery: Gallery) {
 }
 
 @Composable
+private fun DayHeader(date: LocalDate) {
+    Column {
+        HorizontalDivider(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        Text(
+            date.format(if (date.year == LocalDate.now().year) DAY else DAY_WITH_YEAR),
+            Modifier.padding(start = 16.dp, top = 10.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.titleSmall,
+        )
+    }
+}
+
+private val DAY = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPAN)
+private val DAY_WITH_YEAR = DateTimeFormatter.ofPattern("yyyy年M月d日(E)", Locale.JAPAN)
+
+@Composable
 private fun label(month: YearMonth) = stringResource(R.string.year_month, month.year, month.monthValue)
 
 @Composable
@@ -138,7 +150,7 @@ private fun PhotoCell(model: PhoneViewModel, entry: Entry.Picture) {
     val thumbnail by produceState(Thumbnails.cached(photo), photo) {
         if (value == null) value = Thumbnails.load(resolver, photo)
     }
-    val description = stringResource(R.string.photo, label(entry.month))
+    val description = stringResource(R.string.photo, entry.date.format(DAY_WITH_YEAR))
     val badge = when (uri) {
         model.sending -> R.string.badge_sending
         model.live -> R.string.badge_live

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -45,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -60,7 +62,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // 背景がいつも暗いので、スマホがライトテーマでも時計やアイコンを明るい色にする。
+        val dark = SystemBarStyle.dark(Color.Transparent.toArgb())
+        enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
         // 履歴から開き直したときは、前に受け取ったリンクが古い合言葉のまま渡ってくるので読まない。
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (savedInstanceState == null && !fromHistory) openLink(intent)
@@ -91,6 +95,7 @@ private val COLORS = darkColorScheme(
     surfaceContainerHigh = Color(0xFF232733),
     onSurfaceVariant = Color(0xFFAEB4C2),
     outline = Color(0xFF6B7389),
+    outlineVariant = Color(0xFF3A4051),
     error = Color(0xFFFFB3A7),
 )
 
