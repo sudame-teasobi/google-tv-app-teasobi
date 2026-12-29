@@ -13,7 +13,7 @@ android {
         applicationId = "io.github.sudameteasobi.tvdemo"
         minSdk = 28
         targetSdk = 37
-        versionCode = 1
+        versionCode = rootProject.extra["gitVersionCode"] as Int
         versionName = "0.1.0"
     }
 
