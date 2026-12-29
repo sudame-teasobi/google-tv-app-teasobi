@@ -19,7 +19,7 @@
 
 Android 17 以降の TV で動かすには、`ACCESS_LOCAL_NETWORK` の許可を求める処理を足す必要があります(Nebula Capsule 3 は Android 14 なので不要です)。
 
-開発の流れは「クラウドで開発 → push → Mac で pull してビルド → 実機にインストール」です。
+開発の流れは「クラウドで開発 → PR → Mac で pull してビルド → 実機で確認 → main にマージ」です。
 
 ## Mac でビルドして実機に入れる
 
@@ -47,3 +47,7 @@ mise run deploy
 ## クラウドでビルドする
 
 環境側で `dl.google.com` への通信を許可し、環境変数 `ANDROID_HOME` を設定して `scripts/setup-android-sdk.sh` を実行しておきます。あとは `./gradlew assembleDebug` でビルドできます。
+
+## CI
+
+PR を作るか更新すると、GitHub Actions の `check` がテスト、Lint、デバッグビルドをまとめて実行します。対象は全モジュールです。失敗したときは、実行ページの Artifacts からレポートを取れます。配布の自動化(CD)はしていません。
