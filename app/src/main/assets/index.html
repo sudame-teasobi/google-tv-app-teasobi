@@ -36,6 +36,13 @@
   .actions label { background: var(--accent); color: #221a00; }
   #clear { background: transparent; color: var(--text); border: 1px solid #6b7389; }
   #files { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #app { border: 1px solid #3a4051; border-radius: 12px; padding: 14px 16px; margin-bottom: 20px; font-size: 14px; }
+  #app p { margin: 0 0 10px; }
+  #app div { display: flex; gap: 10px; }
+  #app a { flex: 1; min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 10px;
+    border: 1px solid #6b7389; color: var(--text); font-weight: 700; text-decoration: none; }
+  #app-note { color: var(--sub); }
+  #app p:last-child { margin: 10px 0 0; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -43,6 +50,11 @@
 <h1>タップした写真が TV に映ります</h1>
 <p class="sub">選んだ写真はこのスマホの中に並ぶだけです。タップするまで TV には送られません。</p>
 <label class="name-field">TV に出す名前<input id="name" maxlength="20" autocomplete="nickname" enterkeyhint="done" placeholder="例: みき"></label>
+<div id="app" hidden>
+  <p>アプリを入れると、スマホの写真一覧から直接選べます。次からは QR コードも要りません。</p>
+  <div><a id="install">アプリを入れる</a><a id="open">アプリで開く</a></div>
+  <p id="app-note" role="status" hidden></p>
+</div>
 <div id="empty"><strong>見せたい写真をまとめて選んでおけます</strong>あとから追加もできます</div>
 <div id="grid"></div>
 <footer>
@@ -72,6 +84,23 @@ $('name').addEventListener('change', () => {
 $('name').addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.isComposing) $('name').blur();
 });
+
+if (/Android/.test(navigator.userAgent)) {
+  const note = text => { $('app-note').textContent = text; $('app-note').hidden = false; };
+  const query = new URLSearchParams({ host: location.hostname, port: location.port || '80', key });
+  $('app').hidden = false;
+  $('install').href = '/app.apk?' + new URLSearchParams({ key });
+  $('open').href = 'teasobi://pair?' + query;
+  $('install').addEventListener('click', () => {
+    note('ダウンロードが終わったら、開いてインストールしてください。そのあと、この画面に戻って「アプリで開く」を押すと TV につながります。');
+  });
+  $('open').addEventListener('click', () => {
+    // アプリがないと何も起きないので、画面が切り替わらなければ知らせる。
+    setTimeout(() => {
+      if (!document.hidden) note('アプリが開かないときは、先に「アプリを入れる」からインストールしてください。');
+    }, 2000);
+  });
+}
 
 let live = null;     // TV に映っている、このスマホの写真のボタン
 let sending = null;  // 送っている途中のボタン

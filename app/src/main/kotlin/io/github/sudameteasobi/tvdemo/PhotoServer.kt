@@ -2,6 +2,7 @@ package io.github.sudameteasobi.tvdemo
 
 import fi.iki.elonen.NanoHTTPD
 import java.io.DataInputStream
+import java.io.InputStream
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 
@@ -16,6 +17,9 @@ interface Screen {
     fun clear()
 }
 
+/** スマホに配るアプリの中身。 */
+class Apk(val stream: InputStream, val length: Long)
+
 /**
  * スマホに Web ページを配り、送られた写真を [screen] に映す小さな Web サーバー。
  *
@@ -25,11 +29,16 @@ interface Screen {
  * - `X-Name`: TV に出す名前(省略可)。UTF-8 をパーセントエンコードしたもの
  *
  * 写真を返す口は持たない。[key] は QR コードに入れる合言葉で、知らない相手の要求はすべて断る。
+ *
+ * スマホ用アプリは QR コードの合言葉で `POST /api/pair` を呼び、変わらない合言葉 [token] を受け取る。
+ * 次からは [token] を `X-Key` に付けるので、[key] が変わっても QR コードを読み直さずに済む。
  */
 class PhotoServer(
     port: Int,
     private val key: String,
+    private val token: String,
     private val page: String,
+    private val apk: () -> Apk,
     private val screen: Screen,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) : NanoHTTPD(port) {
@@ -74,8 +83,18 @@ class PhotoServer(
                 respond(Response.Status.FORBIDDEN, "text/html; charset=utf-8", EXPIRED_PAGE)
             }
         }
-        if (path != "/api/status" && path != "/api/photo") return error(Response.Status.NOT_FOUND)
-        if (session.headers["x-key"] != key) return error(Response.Status.FORBIDDEN)
+        if (path == "/app.apk" && session.method == Method.GET) {
+            if (session.parameters["key"]?.firstOrNull() != key) return error(Response.Status.FORBIDDEN)
+            val file = apk()
+            return newFixedLengthResponse(Response.Status.OK, APK_TYPE, file.stream, file.length).apply {
+                addHeader("Content-Disposition", "attachment; filename=\"horakore.apk\"")
+                addHeader("Cache-Control", "no-store")
+                addHeader("X-Content-Type-Options", "nosniff")
+            }
+        }
+        if (path !in API_PATHS) return error(Response.Status.NOT_FOUND)
+        val given = session.headers["x-key"]
+        if (given != key && given != token) return error(Response.Status.FORBIDDEN)
         val client = session.headers["x-client"]
         if (client == null || !CLIENT_ID.matches(client)) return error(Response.Status.BAD_REQUEST)
         if (lastSeen.size < MAX_CLIENTS || lastSeen.containsKey(client)) lastSeen[client] = now()
@@ -85,6 +104,8 @@ class PhotoServer(
 
         return when {
             path == "/api/status" && session.method == Method.GET -> status(client)
+            path == "/api/pair" && session.method == Method.POST ->
+                respond(Response.Status.OK, "application/json", """{"token":"$token"}""")
             path == "/api/photo" && session.method == Method.POST -> receive(session, client, name)
             path == "/api/photo" && session.method == Method.DELETE -> {
                 // 消せるのは自分が送った写真だけ。ほかの人の写真に替わっていたら何もしない。
@@ -141,6 +162,8 @@ class PhotoServer(
         const val PRESENCE_MS = 10_000L
         const val MAX_NAME = 20
         private const val MAX_CLIENTS = 100
+        private const val APK_TYPE = "application/vnd.android.package-archive"
+        private val API_PATHS = setOf("/api/status", "/api/photo", "/api/pair")
         private val CLIENT_ID = Regex("[a-z0-9]{8,40}")
         private const val EXPIRED_PAGE =
             "<!doctype html><html lang=\"ja\"><meta charset=\"utf-8\">" +

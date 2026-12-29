@@ -20,9 +20,46 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // 圧縮すると openFd で大きさを取れず、スマホ側でダウンロードの進み具合が出ない。
+    androidResources {
+        noCompress += "apk"
+    }
+}
+
+// スマホ用アプリの APK を assets/phone.apk として同梱する。
+val phoneApp = configurations.create("phoneApp") {
+    isCanBeConsumed = false
+}
+
+abstract class BundlePhoneApk : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val apkDirectory: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun bundle() {
+        val apk = apkDirectory.asFileTree.files.single { it.extension == "apk" }
+        apk.copyTo(output.file("phone.apk").get().asFile, overwrite = true)
+    }
+}
+
+val bundlePhoneApk = tasks.register<BundlePhoneApk>("bundlePhoneApk") {
+    apkDirectory.from(phoneApp)
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(bundlePhoneApk, BundlePhoneApk::output)
+    }
 }
 
 dependencies {
+    phoneApp(project(path = ":phone", configuration = "phoneApk"))
+
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.activity.compose)

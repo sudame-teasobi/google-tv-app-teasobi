@@ -30,7 +30,9 @@ class PhotoServerTest {
             shown = null
         }
     }
-    private val server = PhotoServer(0, KEY, "<p>page</p>", screen) { time }
+    private val server = PhotoServer(0, KEY, TOKEN, "<p>page</p>", ::apk, screen) { time }
+
+    private fun apk() = Apk("apk!".byteInputStream(), 4)
 
     @Before fun start() = server.start()
 
@@ -45,6 +47,18 @@ class PhotoServerTest {
     @Test fun `合言葉が違うと写真を送れない`() {
         assertEquals(403, request("POST", "/api/photo", key = "wrong", body = "a").first)
         assertNull(shown)
+    }
+
+    @Test fun `QR コードの合言葉を、変わらない合言葉に引き換えて使える`() {
+        assertEquals(200 to """{"token":"$TOKEN"}""", request("POST", "/api/pair", body = ""))
+        assertEquals(200, request("POST", "/api/photo", key = TOKEN, body = "a").first)
+        assertArrayEquals("a".toByteArray(), shown)
+        assertEquals(403, request("POST", "/api/pair", key = "wrong", body = "").first)
+    }
+
+    @Test fun `合言葉が合うときだけスマホ用アプリを配る`() {
+        assertEquals(200 to "apk!", request("GET", "/app.apk?key=$KEY", key = null, client = null))
+        assertEquals(403, request("GET", "/app.apk", key = null, client = null).first)
     }
 
     @Test fun `最後に送られた写真を映す`() {
@@ -124,6 +138,7 @@ class PhotoServerTest {
 
     private companion object {
         const val KEY = "testkey"
+        const val TOKEN = "testtoken"
         const val ALICE = "alice000"
         const val BOB = "bob00000"
     }

@@ -1,12 +1,16 @@
 package io.github.sudameteasobi.tvdemo
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
 import android.util.Log
+import androidx.core.content.edit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,12 +38,26 @@ class PhotoViewModel(app: Application) : AndroidViewModel(app), Screen {
         get() = address?.let { a -> port?.let { p -> "http://$a:$p/?key=$key" } }
 
     // 手で打てる長さにしつつ、紛らわしい文字(0 と o、1 と l など)は使わない。
-    private val key = SecureRandom().let { random ->
-        String(CharArray(10) { KEY_CHARS[random.nextInt(KEY_CHARS.length)] })
+    private val key = randomKey(10)
+
+    /** 一度つないだスマホ用アプリに渡す合言葉。次からの自動接続に使うので、保存して使い続ける。 */
+    private val token = app.getSharedPreferences("server", Context.MODE_PRIVATE).let { saved ->
+        saved.getString("token", null) ?: randomKey(32).also { saved.edit { putString("token", it) } }
     }
     private val page by lazy { app.assets.open("index.html").bufferedReader().use { it.readText() } }
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
+    private val nsd = app.getSystemService(NsdManager::class.java)
     private var server: PhotoServer? = null
+
+    /** 知らせに失敗しても、スマホは前回の住所か QR コードでつながる。 */
+    private val nsdListener = object : NsdManager.RegistrationListener {
+        override fun onServiceRegistered(info: NsdServiceInfo) = Unit
+        override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
+        override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) = Unit
+        override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) {
+            Log.w(TAG, "ネットワークに TV を知らせられない: $code")
+        }
+    }
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
@@ -57,7 +75,7 @@ class PhotoViewModel(app: Application) : AndroidViewModel(app), Screen {
         connectivity.registerDefaultNetworkCallback(networkCallback)
         // いつものポートがふさがっていたら、空いているところ(0)を使う。
         server = listOf(8080, 8081, 0).firstNotNullOfOrNull { candidate ->
-            val next = PhotoServer(candidate, key, page, this)
+            val next = PhotoServer(candidate, key, token, page, ::openApk, this)
             try {
                 next.start()
                 next
@@ -69,7 +87,18 @@ class PhotoViewModel(app: Application) : AndroidViewModel(app), Screen {
         }
         port = server?.listeningPort
         serverFailed = server == null
-        if (server == null) connectivity.unregisterNetworkCallback(networkCallback)
+        val running = server
+        if (running == null) {
+            connectivity.unregisterNetworkCallback(networkCallback)
+            return
+        }
+        // IP アドレスが変わっても、スマホ用アプリが TV を見つけられるようにする。
+        val info = NsdServiceInfo().apply {
+            serviceName = "teasobi"
+            serviceType = "_teasobi._tcp"
+            port = running.listeningPort
+        }
+        nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, nsdListener)
     }
 
     fun stop() {
@@ -78,7 +107,18 @@ class PhotoViewModel(app: Application) : AndroidViewModel(app), Screen {
         port = null
         address = null
         connectivity.unregisterNetworkCallback(networkCallback)
+        nsd.unregisterService(nsdListener)
         running.close()
+    }
+
+    private fun openApk(): Apk {
+        val file = getApplication<Application>().assets.openFd("phone.apk")
+        return Apk(file.createInputStream(), file.length)
+    }
+
+    private fun randomKey(length: Int): String {
+        val random = SecureRandom()
+        return String(CharArray(length) { KEY_CHARS[random.nextInt(KEY_CHARS.length)] })
     }
 
     fun people(): Int = server?.people() ?: 0

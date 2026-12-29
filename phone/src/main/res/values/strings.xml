@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ほらこれ</string>
+    <string name="title">タップした写真が TV に映ります</string>
+    <string name="cancel">やめる</string>
+    <string name="save">決める</string>
+
+    <string name="not_paired">まだ TV とつながっていません</string>
+    <string name="how_to_pair">TV に出ている QR コードをスマホのカメラで読み、開いたページで「アプリで開く」を押してください。一度つなげば、次からは自動でつながります。</string>
+    <string name="connecting">TV につないでいます</string>
+    <string name="connected">TV に接続中</string>
+    <string name="connected_people">TV に接続中(スマホ %1$d 台)</string>
+    <string name="unreachable">TV を探しています。同じ Wi-Fi にいるか、TV で「ほらこれ」が開いているか確かめてください</string>
+    <string name="sending">TV に送っています</string>
+
+    <string name="error_unreadable">この写真は開けませんでした</string>
+    <string name="error_format">この写真の形式は TV に映せませんでした</string>
+    <string name="error_connection">TV に送れませんでした。もう一度タップしてください</string>
+    <string name="error_clear">TV から消せませんでした。もう一度押してください</string>
+    <string name="error_pairing">TV とつなげませんでした。TV に出ている QR コードを読み直してください</string>
+
+    <string name="permission_title">スマホの写真を並べます</string>
+    <string name="permission_body">一覧はこのスマホにだけ表示されます。TV に送るのは、タップした写真だけです。</string>
+    <string name="permission_button">写真の表示を許可する</string>
+    <string name="partial">許可した写真だけを並べています</string>
+    <string name="partial_button">変える</string>
+    <string name="loading">写真を読み込んでいます</string>
+    <string name="no_photos">このスマホには写真がありません</string>
+
+    <string name="photo">%1$s の写真を TV に映す</string>
+    <string name="badge_sending">送信中</string>
+    <string name="badge_live">TV に表示中</string>
+    <string name="clear">TV から消す</string>
+    <string name="pick">ほかの写真を選ぶ</string>
+    <string name="jump">年月で探す</string>
+    <string name="latest">最新へ</string>
+    <string name="year">%1$d年</string>
+    <string name="month">%1$d月</string>
+    <string name="year_month">%1$d年%2$d月</string>
+
+    <string name="name_button">名前: %1$s</string>
+    <string name="name_unset">名前を設定</string>
+    <string name="name_title">TV に出す名前</string>
+</resources>
