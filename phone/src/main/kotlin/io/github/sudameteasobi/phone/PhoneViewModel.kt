@@ -14,9 +14,10 @@ import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -76,27 +77,33 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
         saved.edit { putString("name", name) }
     }
 
-    /** 一覧を先に出し、撮影日時の分からない写真があれば、調べてから並べ直す。 */
+    /** 一覧を先に出し、撮影日時の疑わしい写真があれば、EXIF で確かめてから並べ直す。 */
     suspend fun loadGallery() {
+        val unsure = refreshGallery()
+        if (unsure.isEmpty()) return
+        // 1 枚ずつファイルを開くので、初回は時間がかかる。すぐ目に入る新しい写真を先に直す。
+        readTimes(unsure.take(FIRST_BATCH))
+        refreshGallery()
+        if (unsure.size <= FIRST_BATCH) return
+        // 途中でアプリを離れても続きから始められるように、区切って保存する。
+        for (ids in unsure.drop(FIRST_BATCH).chunked(500)) readTimes(ids)
+        refreshGallery()
+    }
+
+    /** 一覧を読み直す。EXIF で確かめたい写真の ID を返す。 */
+    private suspend fun refreshGallery(): List<Long> {
+        val (next, unsure) = withContext(Dispatchers.IO) {
+            val loaded = loadPhotos(getApplication<Application>().contentResolver, knownTaken())
+            Gallery(loaded.photos) to loaded.unsure
+        }
+        gallery = next
+        return unsure
+    }
+
+    private suspend fun readTimes(ids: List<Long>) = withContext(Dispatchers.IO.limitedParallelism(4)) {
         val resolver = getApplication<Application>().contentResolver
-        val undated = withContext(Dispatchers.IO) {
-            val loaded = loadPhotos(resolver, knownTaken())
-            val next = Gallery(loaded.photos)
-            withContext(Dispatchers.Main) { gallery = next }
-            loaded.undated
-        }
-        if (undated.isEmpty()) return
-        gallery = withContext(Dispatchers.IO) {
-            // 1 枚ずつファイルを開くので時間がかかる。途中でやめても続きから始められるように、少しずつ保存する。
-            for (ids in undated.chunked(100)) {
-                val found = ids.mapNotNull { id ->
-                    ensureActive()
-                    readTaken(resolver, id)?.let { id to it }
-                }
-                takenTimes.edit { for ((id, time) in found) putLong(id.toString(), time) }
-            }
-            Gallery(loadPhotos(resolver, knownTaken()).photos)
-        }
+        val found = ids.map { id -> async { readTaken(resolver, id)?.let { id to it } } }.awaitAll().filterNotNull()
+        takenTimes.edit { for ((id, time) in found) putLong(id.toString(), time) }
     }
 
     private fun knownTaken(): Map<Long, Long> =
@@ -233,5 +240,9 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
                 disconnected(e)
             }
         }
+    }
+
+    private companion object {
+        const val FIRST_BATCH = 100
     }
 }

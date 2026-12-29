@@ -5,6 +5,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GalleryTest {
@@ -54,6 +56,13 @@ class GalleryTest {
         assertEquals(5, gallery.indexOf(middle.time - 1))
         assertEquals(5, gallery.indexOf(0))
         assertEquals(0, Gallery(emptyList()).indexOf(0))
+    }
+
+    @Test fun `撮影日時がないか、更新日時とほぼ同じなら EXIF で確かめる`() {
+        val modified = Instant.parse("2026-12-29T08:02:00Z").epochSecond
+        assertTrue(isUnsure(0, modified))
+        assertTrue(isUnsure(Instant.parse("2026-12-29T08:00:00Z").toEpochMilli(), modified))
+        assertFalse(isUnsure(Instant.parse("2026-12-28T01:00:00Z").toEpochMilli(), modified))
     }
 
     @Test fun `EXIF の撮影日時を読む`() {

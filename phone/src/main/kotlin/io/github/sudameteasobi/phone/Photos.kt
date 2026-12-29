@@ -17,6 +17,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 
 /** [time] は撮影日時(エポックミリ秒)。 */
 data class Photo(val id: Long, val time: Long) {
@@ -64,8 +65,8 @@ class Gallery(photos: List<Photo>, zone: ZoneId = ZoneId.systemDefault()) {
         (index..entries.lastIndex).firstNotNullOfOrNull { (entries[it] as? Entry.Picture)?.photo?.time }
 }
 
-/** [undated] は、[photos] のうち撮影日時が分からず、ファイルの日時で並べたものの ID。 */
-class Loaded(val photos: List<Photo>, val undated: List<Long>)
+/** [unsure] は、[photos] のうち撮影日時が分からないか疑わしく、EXIF を読んで確かめたいものの ID。新しい順。 */
+class Loaded(val photos: List<Photo>, val unsure: List<Long>)
 
 /** [known] は、[readTaken] で調べてあった撮影日時。撮影日時がないと分かっている写真は 0。 */
 fun loadPhotos(resolver: ContentResolver, known: Map<Long, Long>): Loaded {
@@ -78,18 +79,27 @@ fun loadPhotos(resolver: ContentResolver, known: Map<Long, Long>): Loaded {
         MediaStore.Images.Media.MIME_TYPE,
     )
     val photos = ArrayList<Photo>()
-    val undated = ArrayList<Long>()
+    val unsure = ArrayList<Photo>()
     resolver.query(media, columns, null, null, null)?.use { cursor ->
         while (cursor.moveToNext()) {
             val id = cursor.getLong(0)
             val taken = if (cursor.isNull(1)) 0 else cursor.getLong(1)
-            val found = if (taken > 0) taken else known[id]
-            if (found == null && cursor.getString(4) in EXIF_TYPES) undated += id
-            photos += Photo(id, found?.takeIf { it > 0 } ?: fileTime(cursor.getLong(2), cursor.getLong(3)))
+            val modified = cursor.getLong(3)
+            val exif = known[id]
+            val photo = Photo(id, exif?.takeIf { it > 0 } ?: taken.takeIf { it > 0 } ?: fileTime(cursor.getLong(2), modified))
+            photos += photo
+            if (exif == null && isUnsure(taken, modified) && cursor.getString(4) in EXIF_TYPES) unsure += photo
         }
     }
-    return Loaded(photos, undated)
+    return Loaded(photos, unsure.sortedByDescending(Photo::time).map(Photo::id))
 }
+
+/**
+ * Android の撮影日時 [taken](ミリ秒、なければ 0)を、そのまま信じられないか。[modified] は更新日時(秒)。
+ * EXIF に時差の情報がなく、更新が撮影から 1 日以内だと、Android は 2 つの差を時差とみなすので、
+ * 撮影日時が更新日時とほぼ同じ値になる。撮ってすぐ保存した写真とは見分けられないので、近ければ疑う。
+ */
+fun isUnsure(taken: Long, modified: Long): Boolean = taken <= 0 || abs(taken - modified * 1000) <= 15 * 60 * 1000
 
 /**
  * 撮影日時がないスクリーンショットや受け取った画像を並べる日時(引数は秒、戻り値はミリ秒)。
@@ -101,7 +111,7 @@ private val EXIF_TYPES = setOf("image/jpeg", "image/heic", "image/heif")
 
 /**
  * 写真の EXIF から撮影日時を読む。なければ 0、写真を開けなければ null。
- * 別のスマホから移した写真などは、時差の情報がないと Android が撮影日時を空にするので、自分で読む。
+ * 時差の情報がない写真では、Android の撮影日時が空だったり、ずれていたりするので、自分で読む。
  */
 fun readTaken(resolver: ContentResolver, id: Long): Long? = try {
     resolver.openInputStream(Photo(id, 0).uri)?.use { stream ->
