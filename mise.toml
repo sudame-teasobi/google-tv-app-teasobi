@@ -25,6 +25,13 @@ run = "./gradlew lintDebug"
 [tasks.deploy]
 description = "ビルドして、adb で接続中の Google TV に入れて起動する"
 run = [
-  "./gradlew installDebug",
+  "./gradlew :app:installDebug",
   "adb shell am start -n io.github.sudameteasobi.tvdemo/.MainActivity",
+]
+
+[tasks.deploy-phone]
+description = "スマホ用アプリをビルドして、adb で接続中のスマホに入れて起動する"
+run = [
+  "./gradlew :phone:installRelease",
+  "adb shell am start -n io.github.sudameteasobi.phone/.MainActivity",
 ]

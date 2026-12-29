@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- テーマアイコン用の単色版 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M37,31H71A9,9 0,0 1 80,40V60A9,9 0,0 1 71,69H53L41.6,78.6C40.3,79.7 38.5,78.8 38.5,77.1V69H37A9,9 0,0 1 28,60V40A9,9 0,0 1 37,31ZM37,35.5H71A4.5,4.5 0,0 1 75.5,40V60A4.5,4.5 0,0 1 71,64.5H37A4.5,4.5 0,0 1 32.5,60V40A4.5,4.5 0,0 1 37,35.5Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M35.5,44.5a5.5,5.5 0,1 0 11,0a5.5,5.5 0,1 0 -11,0Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32.5,60C41.5,57.5 47,52.5 51.3,44.8Q52.3,43 54.3,43H59.7Q61.7,43 62.7,44.8C66.2,51 70,56 75.5,59.2V60A4.5,4.5 0,0 1 71,64.5H37A4.5,4.5 0,0 1 32.5,60Z" />
+</vector>

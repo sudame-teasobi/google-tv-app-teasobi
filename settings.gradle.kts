@@ -15,4 +15,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "google-tv-app-teasobi"
-include(":app")
+include(":app") // TV
+include(":phone") // Android スマホ。TV アプリに同梱して配る
